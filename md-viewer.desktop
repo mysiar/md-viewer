@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Markdown Viewer
+GenericName=Markdown Viewer
+Comment=Simple cross-platform Markdown viewer
+Exec=md-viewer %f
+TryExec=md-viewer
+Icon=text-markdown
+Terminal=false
+Categories=Office;Viewer;TextTools;
+MimeType=text/markdown;text/x-markdown;
+Keywords=markdown;md;viewer;document;text;

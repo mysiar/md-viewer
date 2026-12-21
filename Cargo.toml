@@ -1,0 +1,21 @@
+[package]
+name = "md-viewer"
+version = "1.0.0"
+edition = "2021"
+description = "A simple cross-platform Markdown viewer"
+license = "MIT"
+
+[workspace]
+exclude = ["vendor/egui_commonmark", "vendor/egui_commonmark_backend"]
+
+[dependencies]
+eframe = { version = "0.38", default-features = true, features = ["persistence"] }
+egui = "0.38"
+egui_commonmark = { path = "vendor/egui_commonmark" }
+rfd = "0.18"
+env_logger = "0.11"
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1
