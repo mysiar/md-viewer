@@ -1074,15 +1074,22 @@ impl CommonMarkViewerInternal {
                 egui::ScrollArea::horizontal()
                     .id_salt(id.with("_hscroll"))
                     .show(ui, |ui| {
-                        egui::Grid::new(id)
-                            .spacing(egui::vec2(
-                                options.table_column_spacing,
-                                ui.spacing().item_spacing.y,
-                            ))
+                        let spacing = egui::vec2(
+                            options.table_column_spacing,
+                            ui.spacing().item_spacing.y,
+                        );
+                        // Left edge of each column (except the first) and the
+                        // bottom of the header row, recorded while the grid is
+                        // laid out so the separator lines can be painted after.
+                        let mut column_lefts: Vec<f32> = Vec::new();
+                        let mut header_bottom = f32::NEG_INFINITY;
+
+                        let grid_response = egui::Grid::new(id)
+                            .spacing(spacing)
                             .striped(true)
                             .show(ui, |ui| {
-                                for col in header {
-                                    ui.horizontal(|ui| {
+                                for (col_idx, col) in header.into_iter().enumerate() {
+                                    let cell = ui.horizontal(|ui| {
                                         for (e, src_span) in col {
                                             let tmp_start = std::mem::replace(
                                                 &mut self.line.should_start_newline,
@@ -1097,6 +1104,15 @@ impl CommonMarkViewerInternal {
                                             self.line.should_end_newline = tmp_end;
                                         }
                                     });
+
+                                    if col_idx > 0 {
+                                        if column_lefts.len() <= col_idx {
+                                            column_lefts
+                                                .resize(col_idx + 1, cell.response.rect.left());
+                                        }
+                                        column_lefts[col_idx] = cell.response.rect.left();
+                                    }
+                                    header_bottom = header_bottom.max(cell.response.rect.bottom());
                                 }
 
                                 ui.end_row();
@@ -1125,6 +1141,23 @@ impl CommonMarkViewerInternal {
                                     ui.end_row();
                                 }
                             });
+
+                        let table_rect = grid_response.response.rect;
+                        let stroke = egui::Stroke::new(
+                            1.0,
+                            ui.visuals().widgets.noninteractive.bg_stroke.color,
+                        );
+                        let painter = ui.painter();
+                        for &left in &column_lefts {
+                            painter.vline(left - spacing.x / 2.0, table_rect.y_range(), stroke);
+                        }
+                        if header_bottom.is_finite() {
+                            painter.hline(
+                                table_rect.x_range(),
+                                header_bottom + spacing.y / 2.0,
+                                stroke,
+                            );
+                        }
                     });
             });
 
