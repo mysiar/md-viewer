@@ -1074,10 +1074,8 @@ impl CommonMarkViewerInternal {
                 egui::ScrollArea::horizontal()
                     .id_salt(id.with("_hscroll"))
                     .show(ui, |ui| {
-                        let spacing = egui::vec2(
-                            options.table_column_spacing,
-                            ui.spacing().item_spacing.y,
-                        );
+                        let spacing =
+                            egui::vec2(options.table_column_spacing, ui.spacing().item_spacing.y);
                         // Left edge of each column (except the first) and the
                         // bottom of the header row, recorded while the grid is
                         // laid out so the separator lines can be painted after.
