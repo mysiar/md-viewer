@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - "Discard" in the unsaved changes dialog now discards the changes and continues instead of reopening the dialog
 - A failed reload (e.g. the file was deleted) now keeps the document open and reports the error instead of closing it and showing "Reloaded"
 
+### Security
+
+- Updated `zbus` and `zvariant` (RUSTSEC-2026-0740, RUSTSEC-2026-0741, RUSTSEC-2026-0752)
+
 ## [1.1.0] - 2026-12-23
 
 ### Added
