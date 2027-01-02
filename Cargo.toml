@@ -1,12 +1,13 @@
 [package]
 name = "md-viewer"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 description = "A simple cross-platform Markdown viewer"
 license = "MIT"
 
 [workspace]
-exclude = ["vendor/egui_commonmark", "vendor/egui_commonmark_backend"]
+# "target" holds the copy of the sources checked by `make ghci`
+exclude = ["vendor/egui_commonmark", "vendor/egui_commonmark_backend", "target"]
 
 [dependencies]
 eframe = { version = "0.38", default-features = true, features = ["persistence"] }

@@ -26,7 +26,8 @@ endif
 	deps-ubuntu \
 	build release run run-md run-linux run-macos run-windows \
 	install uninstall \
-	check clippy fmt test clean
+	check clippy fmt test clean \
+	ghci ghci-tools ghci-tool-typos ghci-tool-deny ghci-typos ghci-audit ghci-snapshot ghci-lint ghci-test
 
 help:
 	@echo "Targets:"
@@ -46,6 +47,12 @@ help:
 	@echo "  fmt                    Format code"
 	@echo "  test                   Run tests"
 	@echo "  clean                  Remove build artifacts"
+	@echo "  ghci-tools             Install the tools used by ghci (ghci does it as well)"
+	@echo "  ghci                   Run the GitHub Actions pull request checks locally"
+	@echo "  ghci-typos             Only the typos check"
+	@echo "  ghci-audit             Only the cargo-deny check"
+	@echo "  ghci-lint              Only the format and clippy checks"
+	@echo "  ghci-test              Only the release build and tests"
 
 # --- Rust toolchain ---
 
@@ -119,6 +126,53 @@ run-macos:
 
 run-windows:
 	powershell -NoProfile -Command "if ('$(MD)' -ne '') { cargo run --release -- '$(MD)' } else { cargo run --release }"
+
+# --- Local GitHub Actions checks ---
+#
+# Keep in sync with .github/workflows (ci.yml, audit.yml, typos.yml).
+# Lint and tests run on a copy of the tracked files, including uncommitted changes,
+# so files that are missing from git fail here just like they do on GitHub.
+# New files have to be added with "git add" first.
+
+TYPOS_VERSION := 1.53.0
+CARGO_DENY_VERSION := 0.22.2
+GHCI_DIR := $(CURDIR)/target/ghci
+GHCI_CARGO = cd "$(GHCI_DIR)/src" && CARGO_TARGET_DIR="$(GHCI_DIR)/target" $(CARGO)
+
+# Installs the tools that are missing or have another version than on GitHub
+ghci-tools: ghci-tool-typos ghci-tool-deny
+
+ghci-tool-typos:
+	@[ "$$(typos --version 2>/dev/null)" = "typos-cli $(TYPOS_VERSION)" ] || \
+		$(CARGO) install --locked typos-cli --version $(TYPOS_VERSION)
+
+ghci-tool-deny:
+	@[ "$$(cargo-deny --version 2>/dev/null)" = "cargo-deny $(CARGO_DENY_VERSION)" ] || \
+		$(CARGO) install --locked cargo-deny --version $(CARGO_DENY_VERSION)
+
+# Runs every check even if one fails, then reports failure
+ghci:
+	@$(MAKE) --no-print-directory -k ghci-typos ghci-audit ghci-lint ghci-test
+	@echo "All GitHub Actions checks passed."
+
+ghci-typos: ghci-tool-typos
+	typos
+
+ghci-audit: ghci-tool-deny
+	$(CARGO) deny --log-level warn --all-features check
+
+ghci-snapshot:
+	@rm -rf "$(GHCI_DIR)/src" && mkdir -p "$(GHCI_DIR)/src"
+	@set -o pipefail; ref=$$(git stash create) && \
+		git archive "$${ref:-HEAD}" | tar -xmf - -C "$(GHCI_DIR)/src"
+
+ghci-lint: ghci-snapshot
+	$(GHCI_CARGO) fmt --all -- --check
+	$(GHCI_CARGO) clippy --all-targets --locked -- -D warnings
+
+ghci-test: ghci-snapshot
+	$(GHCI_CARGO) build --release --locked
+	$(GHCI_CARGO) test --locked
 
 # --- System install (Linux) ---
 

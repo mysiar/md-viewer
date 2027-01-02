@@ -238,33 +238,35 @@ impl MarkdownViewerApp {
 
     fn open_path_now(&mut self, path: &Path) {
         match std::fs::read(path) {
-            Ok(bytes) => {
-                let text = String::from_utf8_lossy(&bytes).into_owned();
-                let name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| path.display().to_string());
-                let line_count = text.lines().count();
-                let word_count = text.split_whitespace().count();
-                let linked_text = autolink_bare_urls(&text);
-                self.status = format!("Loaded {name} ({line_count} lines, {word_count} words)");
-                self.add_recent_file(path);
-                self.note_opened_path(path);
-                self.document = Some(MarkdownDocumentState {
-                    name,
-                    path: absolute_path(path),
-                    text,
-                    linked_text,
-                    line_count,
-                    word_count,
-                    dirty: false,
-                });
-            }
+            Ok(bytes) => self.set_document(path, &bytes),
             Err(e) => {
                 self.status = format!("Failed to read {}: {e}", path.display());
                 self.document = None;
             }
         }
+    }
+
+    fn set_document(&mut self, path: &Path, bytes: &[u8]) {
+        let text = String::from_utf8_lossy(bytes).into_owned();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.display().to_string());
+        let line_count = text.lines().count();
+        let word_count = text.split_whitespace().count();
+        let linked_text = autolink_bare_urls(&text);
+        self.status = format!("Loaded {name} ({line_count} lines, {word_count} words)");
+        self.add_recent_file(path);
+        self.note_opened_path(path);
+        self.document = Some(MarkdownDocumentState {
+            name,
+            path: absolute_path(path),
+            text,
+            linked_text,
+            line_count,
+            word_count,
+            dirty: false,
+        });
     }
 
     fn reload(&mut self) {
@@ -282,8 +284,14 @@ impl MarkdownViewerApp {
         let Some(path) = self.document.as_ref().map(|doc| doc.path.clone()) else {
             return;
         };
-        self.open_path_now(&path);
-        self.status = format!("Reloaded {}", path.display());
+        // Keep the current document if the file cannot be read, so its text is not lost.
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                self.set_document(&path, &bytes);
+                self.status = format!("Reloaded {}", path.display());
+            }
+            Err(e) => self.status = format!("Failed to reload {}: {e}", path.display()),
+        }
     }
 
     fn save_document(&mut self, save_as: bool) {
@@ -375,8 +383,8 @@ impl MarkdownViewerApp {
                 if save {
                     self.save_document(false);
                 }
-                let still_dirty = self.document.as_ref().is_some_and(|doc| doc.dirty);
-                if still_dirty {
+                let save_failed = save && self.document.as_ref().is_some_and(|doc| doc.dirty);
+                if save_failed {
                     self.pending = Some(action);
                 } else {
                     self.perform_pending(action, ctx);
@@ -1246,9 +1254,17 @@ impl eframe::App for MarkdownViewerApp {
                     self.open_dialog();
                 }
 
-                ui.separator();
-
                 let has_doc = self.document.is_some();
+
+                if ui
+                    .add_enabled(has_doc, egui::Button::new("Reload"))
+                    .on_hover_text("Reload the file from disk (Ctrl/Cmd+R)")
+                    .clicked()
+                {
+                    reload = true;
+                }
+
+                ui.separator();
 
                 if ui.selectable_label(!self.show_edit, "Rendered").clicked() {
                     self.show_edit = false;
@@ -1635,6 +1651,150 @@ fn submit_print(_printer: Option<&str>, _copies: u32, _text: &str) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Drives the full app UI headlessly against a temporary Markdown file.
+    struct UiHarness {
+        app: MarkdownViewerApp,
+        ctx: egui::Context,
+        frame: eframe::Frame,
+        path: PathBuf,
+    }
+
+    impl UiHarness {
+        fn new(name: &str, text: &str) -> Self {
+            let path = std::env::temp_dir()
+                .join(format!("md-viewer-test-{}-{name}.md", std::process::id()));
+            std::fs::write(&path, text).unwrap();
+            let ctx = egui::Context::default();
+            ctx.set_fonts(font_definitions());
+            Self {
+                app: MarkdownViewerApp::new(Some(path.clone()), Vec::new(), 0, false, None),
+                ctx,
+                frame: eframe::Frame::_new_kittest(),
+                path,
+            }
+        }
+
+        fn text(&self) -> &str {
+            &self.app.document.as_ref().expect("document is open").text
+        }
+
+        fn edit(&mut self, text: &str) {
+            let doc = self.app.document.as_mut().expect("document is open");
+            doc.text = text.to_owned();
+            doc.dirty = true;
+        }
+
+        /// Runs one frame and returns every painted text with its position.
+        fn run(&mut self, events: Vec<egui::Event>) -> Vec<(String, egui::Rect)> {
+            fn collect(shape: &egui::Shape, texts: &mut Vec<(String, egui::Rect)>) {
+                match shape {
+                    egui::Shape::Text(text) => texts.push((
+                        text.galley.text().to_owned(),
+                        text.galley.rect.translate(text.pos.to_vec2()),
+                    )),
+                    egui::Shape::Vec(shapes) => {
+                        shapes.iter().for_each(|shape| collect(shape, texts));
+                    }
+                    _ => {}
+                }
+            }
+
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1100.0, 800.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let Self {
+                app, ctx, frame, ..
+            } = self;
+            let mut output = ctx.run_ui(input, |ui| eframe::App::ui(app, ui, frame));
+            output.textures_delta.clear();
+            let mut texts = Vec::new();
+            for clipped in &output.shapes {
+                collect(&clipped.shape, &mut texts);
+            }
+            texts
+        }
+
+        fn click(&mut self, label: &str) {
+            // New windows need a sizing frame before they are painted.
+            self.run(Vec::new());
+            let texts = self.run(Vec::new());
+            let pos = texts
+                .iter()
+                .find(|(text, _)| text == label)
+                .unwrap_or_else(|| panic!("no {label:?} in {texts:?}"))
+                .1
+                .center();
+            let button = |pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            self.run(vec![egui::Event::PointerMoved(pos)]);
+            self.run(vec![button(true)]);
+            self.run(vec![button(false)]);
+        }
+    }
+
+    impl Drop for UiHarness {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+
+    #[test]
+    fn reload_button_rereads_file_from_disk() {
+        let mut ui = UiHarness::new("reload", "old");
+        std::fs::write(&ui.path, "new content").unwrap();
+        ui.click("Reload");
+        assert_eq!(ui.text(), "new content");
+        assert!(ui.app.status.starts_with("Reloaded "));
+        let texts = ui.run(Vec::new());
+        assert!(texts.iter().any(|(text, _)| text.contains("new content")));
+    }
+
+    #[test]
+    fn reload_button_is_disabled_without_document() {
+        let mut ui = UiHarness::new("no-document", "old");
+        ui.app.document = None;
+        let status = ui.app.status.clone();
+        ui.click("Reload");
+        assert!(ui.app.document.is_none());
+        assert_eq!(ui.app.status, status);
+    }
+
+    #[test]
+    fn reload_asks_before_discarding_unsaved_changes() {
+        let mut ui = UiHarness::new("unsaved", "old");
+        ui.edit("edited");
+        std::fs::write(&ui.path, "new").unwrap();
+
+        ui.click("Reload");
+        assert_eq!(ui.text(), "edited");
+        ui.click("Cancel");
+        assert!(ui.app.pending.is_none());
+        assert_eq!(ui.text(), "edited");
+
+        ui.click("Reload");
+        ui.click("Discard");
+        assert!(ui.app.pending.is_none());
+        assert_eq!(ui.text(), "new");
+    }
+
+    #[test]
+    fn failed_reload_keeps_the_document() {
+        let mut ui = UiHarness::new("missing", "old");
+        std::fs::remove_file(&ui.path).unwrap();
+        ui.click("Reload");
+        assert_eq!(ui.text(), "old");
+        assert!(ui.app.status.starts_with("Failed to reload "));
+    }
 
     #[test]
     fn hex_roundtrip() {
