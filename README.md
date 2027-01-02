@@ -10,7 +10,7 @@ Simple cross-platform Markdown viewer written in Rust (`eframe/egui` + `egui_com
 - Save / Save As / Revert, with confirmation before discarding unsaved changes
 - Zoom in / out / reset for the document text
 - Recent files list, with configurable limit and option to remember the last folder
-- Reload the file from disk (`Ctrl/Cmd+R`)
+- Reload the file from disk (toolbar button or `Ctrl/Cmd+R`)
 - Printing (document printed as plain text)
 - Keyboard: `Ctrl/Cmd+O` open, `Ctrl/Cmd+S` save, `Ctrl/Cmd+Shift+S` save as,
   `Ctrl/Cmd+E` toggle edit, `Ctrl/Cmd+P` print, `Ctrl/Cmd+R` reload, `Ctrl/Cmd +/-/0` zoom
