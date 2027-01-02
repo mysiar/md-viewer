@@ -84,6 +84,7 @@ make clippy     # cargo clippy -D warnings
 make test       # cargo test
 make fmt        # cargo fmt
 make clean      # cargo clean
+make ghci       # run the GitHub Actions checks locally (installs typos and cargo-deny if needed)
 ```
 
 Binary: `target/release/md-viewer` (or `md-viewer.exe` on Windows).

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Reload button in the toolbar that rereads the current file from disk (same as `Ctrl/Cmd+R`)
+- `make ghci` runs the GitHub Actions pull request checks locally
 
 ### Fixed
 
